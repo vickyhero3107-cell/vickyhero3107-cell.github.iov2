@@ -239,9 +239,29 @@ section.s,.band{padding:3.2rem 1.1rem}
 <dialog id="lb" aria-label="Proyecto en grande"><img id="lbImg" alt=""><div class="cap"><div><h3 id="lbT"></h3><p id="lbD"></p></div><button class="btn" id="lbX">Cerrar</button></div></dialog>
 
 <section class="s" id="sumate"><div class="w">
+<div id="cuenta" style="max-width:480px;margin:0 auto 24px;padding:16px;border:1px solid #ccc;border-radius:12px">
+<!-- Se ve cuando NO hay sesión -->
+<div id="sin-sesion">
+<h3>Crea tu cuenta o entra</h3>
+<input id="auth-correo" type="email" placeholder="Correo" style="width:100%;margin-bottom:8px">
+<input id="auth-pass" type="password" placeholder="Contraseña (mín. 6)" style="width:100%;margin-bottom:8px">
+<button type="button" id="btn-registro">Registrarme</button>
+<button type="button" id="btn-entrar">Entrar</button>
+</div>
+<!-- Se ve cuando SÍ hay sesión -->
+<div id="con-sesion" hidden>
+<p>Sesión iniciada como <strong id="usuario-correo"></strong></p>
+<button type="button" id="btn-salir">Cerrar sesión</button>
+</div>
+<p id="auth-msg" style="margin-top:8px"></p>
+</div>
 <h2>Pon tu mano</h2>
 <p>Cuéntanos quién eres y qué te gustaría aportar. <strong>Función en desarrollo:</strong> es una vista previa y todavía no se guarda ni se envía ningún dato.</p>
 <form id="form" novalidate>
+<div id="mis-registros" hidden style="max-width:480px;margin:24px auto">
+<h3>Mis registros guardados</h3>
+<ul id="lista-registros"></ul>
+</div>
 <label>Tu nombre<input id="fn" autocomplete="name" placeholder="Cómo te llamas"></label>
 <label>Correo electrónico<input id="correo" type="email" autocomplete="email" placeholder="tucorreo@ejemplo.com"></label>
 <label>Cómo quieres aportar<select id="fr"><option>Con mis conocimientos</option><option>Con mi tiempo y mis manos</option><option>Con ideas y creatividad</option><option>Voluntariado de un día</option><option>Voluntariado continuo</option><option>Apoyo a distancia</option><option>Aún no lo sé, quiero explorar</option></select></label>
@@ -316,6 +336,101 @@ $("okP").textContent="Tu interés: "+$("fr").value.toLowerCase()+" en “"+$("fp
 $("form").style.display="none";$("ok").classList.add("show");$("ok").focus()});
 $("again").addEventListener("click",function(){$("form").reset();$("form").style.display="grid";$("ok").classList.remove("show");$("fn").focus()});
 })();
+</script>
+<script type="module">
+  import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
+
+  // Supabase > Project Settings > API (o "Connect")
+  const SUPABASE_URL = 'https://opbqhyvqxvnvitziebsr.supabase.co/rest/v1/';
+  const SUPABASE_KEY = 'sb_publishable_CXai07JSPG1zClcjvbx0og_z7co7f4T';  
+
+  const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
+  const $ = (id) => document.getElementById(id);
+  const form = $('form-voluntario');
+  const msg = (t) => ($('auth-msg').textContent = t);
+
+  // ---------- Registro / entrar / salir ----------
+  $('btn-registro').onclick = async () => {
+    const { error } = await supabase.auth.signUp({
+      email: $('auth-correo').value.trim(),
+      password: $('auth-pass').value
+    });
+    msg(error ? 'Error: ' + error.message : '¡Cuenta creada! Ya puedes enviar tu interés.');
+  };
+
+  $('btn-entrar').onclick = async () => {
+    const { error } = await supabase.auth.signInWithPassword({
+      email: $('auth-correo').value.trim(),
+      password: $('auth-pass').value
+    });
+    msg(error ? 'Error: ' + error.message : '');
+  };
+
+  $('btn-salir').onclick = async () => {
+    await supabase.auth.signOut();
+    msg('Sesión cerrada.');
+  };
+
+  // ---------- Mostrar/ocultar según la sesión ----------
+  supabase.auth.onAuthStateChange((_evento, session) => pintar(session));
+
+  async function pintar(session) {
+    const hay = !!session;
+    $('sin-sesion').hidden = hay;
+    $('con-sesion').hidden = !hay;
+    $('mis-registros').hidden = !hay;
+    if (hay) {
+      $('usuario-correo').textContent = session.user.email;
+      cargarRegistros();
+    } else {
+      $('lista-registros').innerHTML = '';
+    }
+  }
+
+  // ---------- Guardar el formulario ----------
+  if (form) {
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const { data: { session } } = await supabase.auth.getSession();
+      if (!session) { msg('Primero crea tu cuenta o entra (arriba del formulario).'); return; }
+
+      const fd = new FormData(form);
+      const registro = {
+        user_id: session.user.id,
+        correo: session.user.email,
+        nombre: (fd.get('nombre') || '').trim(),
+        aporte: fd.getAll('aporte').join(', '),
+        tipo: fd.getAll('tipo').join(', '),
+        proyecto: fd.get('proyecto') || '',
+        mensaje: fd.get('mensaje') || ''
+      };
+      if (!registro.nombre) { msg('Escribe tu nombre.'); return; }
+
+      const { error } = await supabase.from('voluntarios').insert(registro);
+      if (error) { msg('No se pudo guardar: ' + error.message); return; }
+      msg('¡Gracias! Tu interés quedó guardado.');
+      form.reset();
+      cargarRegistros();
+    });
+  }
+
+  // ---------- Leer SOLO mis registros (RLS hace el filtro) ----------
+  async function cargarRegistros() {
+    const { data, error } = await supabase
+      .from('voluntarios')
+      .select('nombre, aporte, tipo, proyecto, created_at')
+      .order('created_at', { ascending: false });
+
+    const ul = $('lista-registros');
+    ul.innerHTML = '';
+    if (error) { ul.innerHTML = '<li>Error: ' + error.message + '</li>'; return; }
+    if (!data.length) { ul.innerHTML = '<li>Aún no tienes registros.</li>'; return; }
+    data.forEach((r) => {
+      const li = document.createElement('li');
+      li.textContent = `${new Date(r.created_at).toLocaleString('es-MX')} — ${r.nombre} · ${r.aporte || '—'} · ${r.tipo || '—'} · ${r.proyecto || '—'}`;
+      ul.appendChild(li);
+    });
+  }
 </script>
 </body>
 </html>
