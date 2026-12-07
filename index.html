@@ -239,29 +239,25 @@ section.s,.band{padding:3.2rem 1.1rem}
 <dialog id="lb" aria-label="Proyecto en grande"><img id="lbImg" alt=""><div class="cap"><div><h3 id="lbT"></h3><p id="lbD"></p></div><button class="btn" id="lbX">Cerrar</button></div></dialog>
 
 <section class="s" id="sumate"><div class="w">
-<div id="cuenta" style="max-width:480px;margin:0 auto 24px;padding:16px;border:1px solid #ccc;border-radius:12px">
+<div id="cuenta" style="max-width:480px;margin:0 0 32px;padding:20px;border:1px solid var(--ink,#2B2620);border-radius:14px;background:#FFFBF2">
 <!-- Se ve cuando NO hay sesión -->
 <div id="sin-sesion">
 <h3>Crea tu cuenta o entra</h3>
 <input id="auth-correo" type="email" placeholder="Correo" style="width:100%;margin-bottom:8px">
 <input id="auth-pass" type="password" placeholder="Contraseña (mín. 6)" style="width:100%;margin-bottom:8px">
-<button type="button" id="btn-registro">Registrarme</button>
-<button type="button" id="btn-entrar">Entrar</button>
+<button type="button" class="btn" id="btn-registro">Registrarme</button>
+<button type="button" class="btn ghost" id="btn-entrar" style="color:var(--ink)">Entrar</button>
 </div>
 <!-- Se ve cuando SÍ hay sesión -->
 <div id="con-sesion" hidden>
 <p>Sesión iniciada como <strong id="usuario-correo"></strong></p>
-<button type="button" id="btn-salir">Cerrar sesión</button>
+<button type="button" class="btn ghost" id="btn-salir" style="color:var(--ink)">Cerrar sesión</button>
 </div>
 <p id="auth-msg" style="margin-top:8px"></p>
 </div>
 <h2>Pon tu mano</h2>
-<p>Cuéntanos quién eres y qué te gustaría aportar. <strong>Función en desarrollo:</strong> es una vista previa y todavía no se guarda ni se envía ningún dato.</p>
+<p>Cuéntanos quién eres y qué te gustaría aportar. Primero crea tu cuenta o entra (arriba); tu registro se guarda y solo tú puedes verlo.</p>
 <form id="form" novalidate>
-<div id="mis-registros" hidden style="max-width:480px;margin:24px auto">
-<h3>Mis registros guardados</h3>
-<ul id="lista-registros"></ul>
-</div>
 <label>Tu nombre<input id="fn" autocomplete="name" placeholder="Cómo te llamas"></label>
 <label>Correo electrónico<input id="correo" type="email" autocomplete="email" placeholder="tucorreo@ejemplo.com"></label>
 <label>Cómo quieres aportar<select id="fr"><option>Con mis conocimientos</option><option>Con mi tiempo y mis manos</option><option>Con ideas y creatividad</option><option>Voluntariado de un día</option><option>Voluntariado continuo</option><option>Apoyo a distancia</option><option>Aún no lo sé, quiero explorar</option></select></label>
@@ -270,6 +266,10 @@ section.s,.band{padding:3.2rem 1.1rem}
 <button class="btn" type="submit">Enviar mi interés</button>
 </form>
 <div class="ok" id="ok" role="status" tabindex="-1"><h3 id="okT"></h3><p id="okP"></p><button class="btn ghost" id="again" style="color:var(--ink)">Registrar a otra persona</button></div>
+<div id="mis-registros" hidden style="max-width:480px;margin:32px 0 0">
+<h3>Mis registros guardados</h3>
+<ul id="lista-registros"></ul>
+</div>
 </div></section>
 </main>
 
@@ -332,7 +332,7 @@ mn.addEventListener("click",function(e){if(e.target.tagName==="A"){mn.classList.
 $("form").addEventListener("submit",function(e){e.preventDefault();var v=$("fn").value.trim();
 if(!v){$("fn").focus();$("fn").style.borderColor="#B5654D";$("fn").placeholder="Escribe tu nombre para continuar";return}
 $("fn").style.borderColor="";$("okT").textContent="¡Gracias, "+v+"! Ya hay una mano más.";
-$("okP").textContent="Tu interés: "+$("fr").value.toLowerCase()+" en “"+$("fp").value+"”. (Simulación: no se envió ningún dato.)";
+$("okP").textContent="Tu interés: "+$("fr").value.toLowerCase()+" en “"+$("fp").value+"”.";
 $("form").style.display="none";$("ok").classList.add("show");$("ok").focus()});
 $("again").addEventListener("click",function(){$("form").reset();$("form").style.display="grid";$("ok").classList.remove("show");$("fn").focus()});
 })();
@@ -346,7 +346,7 @@ $("again").addEventListener("click",function(){$("form").reset();$("form").style
 
   const supabase = createClient(SUPABASE_URL, SUPABASE_KEY);
   const $ = (id) => document.getElementById(id);
-  const form = $('form-voluntario');
+  const form = $('form');
   const msg = (t) => ($('auth-msg').textContent = t);
 
   // ---------- Registro / entrar / salir ----------
@@ -392,24 +392,27 @@ $("again").addEventListener("click",function(){$("form").reset();$("form").style
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const { data: { session } } = await supabase.auth.getSession();
-      if (!session) { msg('Primero crea tu cuenta o entra (arriba del formulario).'); return; }
+      if (!session) {
+        $('form').style.display = 'grid'; $('ok').classList.remove('show');
+        msg('Primero crea tu cuenta o entra para guardar tu registro.');
+        $('cuenta').scrollIntoView({ behavior: 'smooth' });
+        return;
+      }
 
-      const fd = new FormData(form);
       const registro = {
         user_id: session.user.id,
-        correo: session.user.email,
-        nombre: (fd.get('nombre') || '').trim(),
-        aporte: fd.getAll('aporte').join(', '),
-        tipo: fd.getAll('tipo').join(', '),
-        proyecto: fd.get('proyecto') || '',
-        mensaje: fd.get('mensaje') || ''
+        correo: $('correo').value.trim() || session.user.email,
+        nombre: $('fn').value.trim(),
+        aporte: $('fr').value,
+        tipo: $('fr').value,
+        proyecto: $('fp').value,
+        mensaje: $('fm').value.trim()
       };
       if (!registro.nombre) { msg('Escribe tu nombre.'); return; }
 
       const { error } = await supabase.from('voluntarios').insert(registro);
       if (error) { msg('No se pudo guardar: ' + error.message); return; }
       msg('¡Gracias! Tu interés quedó guardado.');
-      form.reset();
       cargarRegistros();
     });
   }
@@ -418,7 +421,7 @@ $("again").addEventListener("click",function(){$("form").reset();$("form").style
   async function cargarRegistros() {
     const { data, error } = await supabase
       .from('voluntarios')
-      .select('nombre, aporte, tipo, proyecto, created_at')
+      .select('nombre, aporte, proyecto, created_at')
       .order('created_at', { ascending: false });
 
     const ul = $('lista-registros');
@@ -427,7 +430,7 @@ $("again").addEventListener("click",function(){$("form").reset();$("form").style
     if (!data.length) { ul.innerHTML = '<li>Aún no tienes registros.</li>'; return; }
     data.forEach((r) => {
       const li = document.createElement('li');
-      li.textContent = `${new Date(r.created_at).toLocaleString('es-MX')} — ${r.nombre} · ${r.aporte || '—'} · ${r.tipo || '—'} · ${r.proyecto || '—'}`;
+      li.textContent = `${r.nombre} · ${r.aporte || '—'} · ${r.proyecto || '—'} (${new Date(r.created_at).toLocaleDateString('es-MX')})`;
       ul.appendChild(li);
     });
   }
